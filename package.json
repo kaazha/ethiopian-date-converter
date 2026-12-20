@@ -1,6 +1,6 @@
 {
   "name": "@kaaz/ethiopian-date-converter",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Zero-dependency TypeScript utility for converting UTC dates to the Ethiopian calendar.",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -15,7 +15,8 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "build": "vite build",

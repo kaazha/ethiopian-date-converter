@@ -42,9 +42,8 @@ export function validateUtcDate(date: Date): void {
 // ==========================================
 // 2. UTC to Ethiopian Conversion
 // ==========================================
-export function utcToEthiopianDate(date: Date): EthiopianDate {
-  validateUtcDate(date);
-
+/** Julian Day Number of the UTC calendar day of `date`. */
+function toJulianDayNumber(date: Date): number {
   const year = date.getUTCFullYear();
   const month = date.getUTCMonth() + 1;
   const day = date.getUTCDate();
@@ -53,14 +52,21 @@ export function utcToEthiopianDate(date: Date): EthiopianDate {
   const y = year + 4800 - a;
   const m = month + 12 * a - 3;
 
-  const jdn =
+  return (
     day +
     Math.floor((153 * m + 2) / 5) +
     365 * y +
     Math.floor(y / 4) -
     Math.floor(y / 100) +
     Math.floor(y / 400) -
-    32045;
+    32045
+  );
+}
+
+export function utcToEthiopianDate(date: Date): EthiopianDate {
+  validateUtcDate(date);
+
+  const jdn = toJulianDayNumber(date);
 
   const r = (jdn - JD_EPOCH_OFFSET_AMETE_MIHRET) % 1461;
   const n = (r % 365) + 365 * Math.floor(r / 1460);
@@ -82,4 +88,62 @@ export function utcToEthiopianDate(date: Date): EthiopianDate {
     monthNameEnglish: monthInfo.english,
     isLeapYear: isEthiopianLeapYear(ethYear),
   };
+}
+
+// ==========================================
+// 3. Relative Ethiopian Date/Time
+// ==========================================
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const MAX_RELATIVE_HOURS = 12;
+
+/**
+ * Describes a past UTC date relative to `now`, in Amharic.
+ *
+ * Days, weeks (Monday to Sunday), months and years are calendar periods, based
+ * on the UTC day. Months and years are those of the Ethiopian calendar.
+ *
+ * Dates up to a minute in the future count as "just now", to allow for small
+ * clock differences. Later dates throw a `RangeError`.
+ */
+export function utcToRelativeEthiopianDate(date: Date, now: Date = new Date()): string {
+  validateUtcDate(date);
+  validateUtcDate(now);
+
+  const elapsedMs = now.getTime() - date.getTime();
+  if (elapsedMs < -MINUTE_MS) {
+    throw new RangeError("Date must not be in the future.");
+  }
+
+  if (elapsedMs < MINUTE_MS) return "አሁን"; // Just now
+  if (elapsedMs < HOUR_MS) return "ከ ደቂቃዎች በፊት"; // Minutes ago
+  if (elapsedMs < MAX_RELATIVE_HOURS * HOUR_MS) {
+    return `ከ ${Math.floor(elapsedMs / HOUR_MS)} ሰዓት በፊት`; // N hours ago
+  }
+
+  const dateJdn = toJulianDayNumber(date);
+  const nowJdn = toJulianDayNumber(now);
+  if (dateJdn === nowJdn) return "ዛሬ"; // Today
+  if (dateJdn === nowJdn - 1) return "ትናንት"; // Yesterday
+
+  // Julian Day 0 was a Monday, so each block of 7 days is a Monday-Sunday week.
+  const weeksAgo = Math.floor(nowJdn / 7) - Math.floor(dateJdn / 7);
+  if (weeksAgo === 0) return "በዚህ ሳምንት"; // This week
+  if (weeksAgo === 1) return "ባለፈዉ ሳምንት"; // Last week
+
+  const then = utcToEthiopianDate(date);
+  const today = utcToEthiopianDate(now);
+  if (then.year === today.year) {
+    return then.month === today.month
+      ? "በዚህ ወር" // This month
+      : "በዚህ ዓመት"; // This year
+  }
+
+  const anniversaryReached =
+    today.month > then.month || (today.month === then.month && today.day >= then.day);
+  const fullYears = today.year - then.year - (anniversaryReached ? 0 : 1);
+
+  return fullYears === 0
+    ? "ባለፈዉ ዓመት" // Last year
+    : `ከ ${fullYears} ዓመት በፊት`; // N years ago
 }
